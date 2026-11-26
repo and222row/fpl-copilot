@@ -110,7 +110,7 @@ export default function Profile() {
           </ThemedText>
         ) : null}
         {ent?.status === 'TRIALING' ? (
-          <Button title="Upgrade to Pro" variant="brand" onPress={() => router.push('/paywall')} />
+          <Button title="Upgrade to Pro" variant="brand" onPress={() => router.push('/upgrade')} />
         ) : null}
       </Card>
       {(ent && managedInStore(ent)) || billingAvailable() ? (

@@ -126,11 +126,16 @@ function GatedStack() {
         <Stack.Screen name="dream-team" options={{ headerShown: true, title: 'Dream team', headerBackTitle: 'Back' }} />
         <Stack.Screen name="track-record" options={{ headerShown: true, title: 'Track record', headerBackTitle: 'Back' }} />
       </Stack.Protected>
-      {/* After the tabs, so a user with access lands on the tabs, not here.
-          Required when access has ended; an optional sheet ("Upgrade")
-          during the trial. */}
-      <Stack.Protected guard={gate === 'needs-premium' || gate === 'ready'}>
-        <Stack.Screen name="paywall" options={{ presentation: gate === 'ready' ? 'modal' : 'card' }} />
+      {/* Required when access has ended. Only open without access, so the
+          moment a purchase, restore or trial grants it, this guard closes the
+          screen and the user lands on the tabs. (Open in both states, it left
+          App Review on the paywall after buying.) */}
+      <Stack.Protected guard={gate === 'needs-premium'}>
+        <Stack.Screen name="paywall" />
+      </Stack.Protected>
+      {/* The same screen as an optional sheet ("Upgrade") during the trial. */}
+      <Stack.Protected guard={gate === 'ready'}>
+        <Stack.Screen name="upgrade" options={{ presentation: 'modal' }} />
       </Stack.Protected>
       {/* Proving a team: from onboarding (taking one over, or starting the
           trial right after connecting), from the paywall, and after. Listed

@@ -184,53 +184,28 @@ test('when access has ended there is no way to dismiss it', async () => {
   expect(screen.getByText('Sign out')).toBeTruthy();
 });
 
+// Leaving the required paywall once access arrives is the gate's job, tested
+// with the real router in paywall-gate.test.tsx.
 describe('required, as the first screen with nothing behind it', () => {
-  // The server grants access once the refresh after the sync lands.
-  beforeEach(() => {
-    mockCanGoBack.mockReturnValue(false);
-    mockRefresh.mockImplementation(async () => {
-      mockEntitlement.mockReturnValue({ status: 'ACTIVE', premium: true });
-    });
-  });
+  beforeEach(() => mockCanGoBack.mockReturnValue(false));
 
-  // App Review (2.1(b)): bought a subscription and was left on the paywall.
-  test('a confirmed purchase moves on to the app', async () => {
+  test('a confirmed purchase refreshes access and leaves navigation to the gate', async () => {
     const user = userEvent.setup();
     mockPurchase.mockResolvedValue('purchased');
     mockSync.mockResolvedValue({ premium: true, status: 'ACTIVE', provider: 'APPLE' });
     await show();
     await user.press(screen.getByText('Subscribe'));
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
-    expect(mockBack).not.toHaveBeenCalled();
-  });
-
-  test('a restored subscription moves on to the app', async () => {
-    const user = userEvent.setup();
-    mockRestore.mockResolvedValue(undefined);
-    mockSync.mockResolvedValue({ premium: true, status: 'ACTIVE', provider: 'APPLE' });
-    await show();
-    await user.press(screen.getByText('Restore purchases'));
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
-  });
-
-  test('a trial started from the prove screen above it clears both', async () => {
-    // Proving pushed a screen on top; the trial then grants access.
-    mockCanGoBack.mockReturnValue(true);
-    const view = await render(
-      <QueryClientProvider client={new QueryClient()}>
-        <Paywall />
-      </QueryClientProvider>,
-    );
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
     expect(mockReplace).not.toHaveBeenCalled();
-    mockEntitlement.mockReturnValue({ status: 'TRIALING', premium: true });
-    await view.rerender(
-      <QueryClientProvider client={new QueryClient()}>
-        <Paywall />
-      </QueryClientProvider>,
-    );
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
-    expect(mockDismissAll).toHaveBeenCalled();
     expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  test('"Not now" with nothing behind it opens the app', async () => {
+    const user = userEvent.setup();
+    mockEntitlement.mockReturnValue({ status: 'TRIALING', premium: true });
+    await show();
+    await user.press(screen.getByText('Not now'));
+    expect(mockReplace).toHaveBeenCalledWith('/');
   });
 
   test('stays while the server has not granted access', async () => {

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import type { PurchasesPackage } from 'react-native-purchases';
 
@@ -38,17 +38,11 @@ function headline(status: string | undefined, canStartTrial: boolean): string {
   return 'Subscribe to keep using FPL Copilot.';
 }
 
-// A required paywall is the first screen, with nothing behind it to go back to.
+// Closes the optional sheet. The required paywall needs no closing: the gate
+// takes the user off it once access is granted (see _layout.tsx).
 function close() {
   if (router.canGoBack?.()) router.back();
   else router.replace('/');
-}
-
-// Access was granted while the paywall was required: clear it and anything
-// opened above it (proving a team for the trial), and open the app.
-function enterApp() {
-  if (router.canDismiss?.()) router.dismissAll();
-  router.replace('/');
 }
 
 export default function Paywall() {
@@ -58,9 +52,6 @@ export default function Paywall() {
   const entitlement = useEntitlement(true);
   // Opened from "Upgrade" while the trial runs, rather than required.
   const optional = entitlement.data?.premium === true;
-  // Whether this screen was shown because access was missing. Fixed when it
-  // opens: the gate only shows the paywall once the entitlement has loaded.
-  const [requiredAtOpen] = useState(() => entitlement.data?.premium !== true);
   const available = billingAvailable();
   const plans = useQuery({ queryKey: ['plans'], queryFn: loadPlans, enabled: available, staleTime: 3_600_000 });
   const [selected, setSelected] = useState<'annual' | 'monthly'>('annual');
@@ -91,14 +82,6 @@ export default function Paywall() {
       setBusy(null);
     }
   }
-
-  // Once the server grants access (a purchase, a restore, a trial, a refresh),
-  // move on. The gate keeps this screen open with and without access, so
-  // nothing else takes the user off it: App Review was left here after buying.
-  const unlocked = requiredAtOpen && optional;
-  useEffect(() => {
-    if (unlocked) enterApp();
-  }, [unlocked]);
 
   async function onSubscribe() {
     if (!pkg || !userId) return;

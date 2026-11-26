@@ -115,7 +115,7 @@ function TrialStatus({ daysLeft }: { daysLeft: number }) {
           soft={daysLeft <= 7 ? 'warningSoft' : 'accentSoft'}
         />
       </View>
-      <Button title="Upgrade" variant="brand" compact onPress={() => router.push('/paywall')} />
+      <Button title="Upgrade" variant="brand" compact onPress={() => router.push('/upgrade')} />
     </View>
   );
 }
