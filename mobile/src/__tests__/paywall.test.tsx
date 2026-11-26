@@ -8,12 +8,22 @@ const mockRefresh = jest.fn();
 const mockAvailable = jest.fn();
 const mockEntitlement = jest.fn();
 const mockBack = jest.fn();
+const mockReplace = jest.fn();
+const mockCanGoBack = jest.fn();
+const mockDismissAll = jest.fn();
 const mockProve = jest.fn();
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('react-native-purchases', () => ({}));
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: () => mockBack(), canGoBack: () => true },
+  router: {
+    push: jest.fn(),
+    back: () => mockBack(),
+    replace: (...a: unknown[]) => mockReplace(...a),
+    canGoBack: () => mockCanGoBack(),
+    canDismiss: () => mockCanGoBack(),
+    dismissAll: () => mockDismissAll(),
+  },
   Link: () => null,
 }));
 jest.mock('@/lib/config', () => ({ config: { termsUrl: 'https://x.test/terms', privacyUrl: 'https://x.test/privacy' } }));
@@ -51,9 +61,20 @@ async function show() {
 }
 
 beforeEach(() => {
-  [mockPurchase, mockRestore, mockSync, mockRefresh, mockAvailable, mockEntitlement, mockBack, mockProve].forEach((m) =>
-    m.mockReset(),
-  );
+  [
+    mockPurchase,
+    mockRestore,
+    mockSync,
+    mockRefresh,
+    mockAvailable,
+    mockEntitlement,
+    mockBack,
+    mockReplace,
+    mockCanGoBack,
+    mockDismissAll,
+    mockProve,
+  ].forEach((m) => m.mockReset());
+  mockCanGoBack.mockReturnValue(true);
   mockEntitlement.mockReturnValue({ status: 'EXPIRED', premium: false });
   mockAvailable.mockReturnValue(true);
   mockSync.mockResolvedValue({ premium: true });
@@ -161,6 +182,68 @@ test('when access has ended there is no way to dismiss it', async () => {
   await show();
   expect(screen.queryByText('Not now')).toBeNull();
   expect(screen.getByText('Sign out')).toBeTruthy();
+});
+
+describe('required, as the first screen with nothing behind it', () => {
+  // The server grants access once the refresh after the sync lands.
+  beforeEach(() => {
+    mockCanGoBack.mockReturnValue(false);
+    mockRefresh.mockImplementation(async () => {
+      mockEntitlement.mockReturnValue({ status: 'ACTIVE', premium: true });
+    });
+  });
+
+  // App Review (2.1(b)): bought a subscription and was left on the paywall.
+  test('a confirmed purchase moves on to the app', async () => {
+    const user = userEvent.setup();
+    mockPurchase.mockResolvedValue('purchased');
+    mockSync.mockResolvedValue({ premium: true, status: 'ACTIVE', provider: 'APPLE' });
+    await show();
+    await user.press(screen.getByText('Subscribe'));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  test('a restored subscription moves on to the app', async () => {
+    const user = userEvent.setup();
+    mockRestore.mockResolvedValue(undefined);
+    mockSync.mockResolvedValue({ premium: true, status: 'ACTIVE', provider: 'APPLE' });
+    await show();
+    await user.press(screen.getByText('Restore purchases'));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
+  });
+
+  test('a trial started from the prove screen above it clears both', async () => {
+    // Proving pushed a screen on top; the trial then grants access.
+    mockCanGoBack.mockReturnValue(true);
+    const view = await render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Paywall />
+      </QueryClientProvider>,
+    );
+    expect(mockReplace).not.toHaveBeenCalled();
+    mockEntitlement.mockReturnValue({ status: 'TRIALING', premium: true });
+    await view.rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <Paywall />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
+    expect(mockDismissAll).toHaveBeenCalled();
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  test('stays while the server has not granted access', async () => {
+    const user = userEvent.setup();
+    mockPurchase.mockResolvedValue('purchased');
+    mockSync.mockResolvedValue({ premium: false });
+    mockRefresh.mockResolvedValue(undefined);
+    await show();
+    await user.press(screen.getByText('Subscribe'));
+    expect(await screen.findByText(/Payment received\. Confirming with the store/)).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockBack).not.toHaveBeenCalled();
+  });
 });
 
 
