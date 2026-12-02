@@ -336,6 +336,29 @@ async def test_premium_route_opens_after_a_purchase_and_closes_at_expiry(client,
     assert (await client.get("/api/v1/projections", headers=bearer(USER_A))).status_code == 402
 
 
+@pytest.mark.parametrize("refunded", [
+    # RevenueCat moves the expiry to the moment of the refund...
+    subscriber(expires_in=timedelta(minutes=-1), unsubscribed=True),
+    # ...or drops the entitlement altogether.
+    subscriber(entitlement=False),
+], ids=["expiry-moved-to-refund", "entitlement-removed"])
+async def test_a_refund_ends_access_at_once_not_at_the_end_of_the_period(client, session, rc, users, refunded):
+    """Paid a month, cancelled, then refunded the next day: access must not run on."""
+    rc.responses[str(USER_A)] = subscriber(expires_in=timedelta(days=29), unsubscribed=True)
+    await client.post("/api/v1/billing/sync", headers=bearer(USER_A))
+    assert (await get_entitlement(session, USER_A)).status == "CANCELED"
+    assert (await client.get("/api/v1/projections", headers=bearer(USER_A))).status_code != 402
+
+    rc.responses[str(USER_A)] = refunded
+    r = await post(client, payload(event_id="evt-refund", type_="CANCELLATION", cancel_reason="CUSTOMER_SUPPORT"))
+    assert r.status_code == 200
+
+    session.expire_all()
+    ent = await get_entitlement(session, USER_A)
+    assert ent.premium is False and ent.status == "EXPIRED"
+    assert (await client.get("/api/v1/projections", headers=bearer(USER_A))).status_code == 402
+
+
 # ── Entitlement naming ───────────────────────────────────────────────────────
 
 def renamed(body: dict, name: str) -> dict:
